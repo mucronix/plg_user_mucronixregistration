@@ -83,6 +83,7 @@ $packageFiles = @(
     'sql/uninstall.mysql.utf8.sql'
     'sql/updates/mysql/1.0.0.sql'
     'sql/updates/mysql/1.0.1.sql'
+    'sql/updates/mysql/1.0.2.sql'
 )
 
 # Folders that hold package files only: anything else in them stops the build.
@@ -136,7 +137,7 @@ $bannedEncoded = @(
 )
 
 # The install SQL holds ISO codes, among them the code of Anguilla; it is generated and checked separately.
-$bannedExempt = @('sql/install.mysql.utf8.sql', 'sql/updates/mysql/1.0.1.sql')
+$bannedExempt = @('sql/install.mysql.utf8.sql', 'sql/updates/mysql/1.0.1.sql', 'sql/updates/mysql/1.0.2.sql')
 
 function Stop-Build([string[]]$problems) {
     [Console]::Error.WriteLine('nothing was built:')

@@ -22,6 +22,8 @@ use Joomla\CMS\Event\User\AfterSaveEvent;
 use Joomla\CMS\Event\User\BeforeSaveEvent;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Language\LanguageHelper;
+use Joomla\CMS\Language\Multilanguage;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\CMS\Uri\Uri;
@@ -335,9 +337,12 @@ final class MucronixRegistration extends CMSPlugin implements SubscriberInterfac
 
     /**
      * Regions of a country for the region list:
-     * index.php?option=com_ajax&group=user&plugin=mucronixregistration&format=json&country=UA
+     * index.php?option=com_ajax&group=user&plugin=mucronixregistration&format=json&country=UA&mcx_lang=uk-UA
      *
      * Public data, no token. Only regions of an enabled country with enabled regions.
+     * The names are in the language of the page that asks (mcx_lang): the request
+     * itself has no language prefix in its address, and the language filter plugin
+     * overwrites the "language" request variable with the language it detects.
      *
      * @param   AjaxEvent  $event  The event.
      *
@@ -349,9 +354,9 @@ final class MucronixRegistration extends CMSPlugin implements SubscriberInterfac
     {
         $input   = $this->getApplication()->getInput();
         $country = RegionDirectory::normaliseCode($input->getString('country', ''));
-        $tag     = $input->getString('language', '');
+        $tag     = $input->getString('mcx_lang', '');
 
-        if (!preg_match('/^[a-z]{2,3}-[A-Z]{2}$/', $tag)) {
+        if ($tag === '' || !\array_key_exists($tag, LanguageHelper::getInstalledLanguages(0))) {
             $tag = $this->getApplication()->getLanguage()->getTag();
         }
 
@@ -527,9 +532,22 @@ final class MucronixRegistration extends CMSPlugin implements SubscriberInterfac
         $wa->getRegistry()->addExtensionRegistryFile('plg_user_mucronixregistration');
         $wa->useScript('plg_user_mucronixregistration.regions');
 
+        $tag = $app->getLanguage()->getTag();
+        $url = Uri::base(true) . '/index.php?option=com_ajax&group=user&plugin=mucronixregistration&format=json'
+            . '&mcx_lang=' . rawurlencode($tag);
+
+        // With the language filter the request gets the language of the page through "lang",
+        // as the address has no language prefix (plugins/system/languagefilter).
+        if (Multilanguage::isEnabled($app)) {
+            $languages = LanguageHelper::getLanguages('lang_code');
+
+            if (isset($languages[$tag]) && $languages[$tag]->sef !== '') {
+                $url .= '&lang=' . rawurlencode($languages[$tag]->sef);
+            }
+        }
+
         $document->addScriptOptions('plg_user_mucronixregistration', [
-            'url'      => Uri::base(true) . '/index.php?option=com_ajax&group=user&plugin=mucronixregistration&format=json'
-                . '&language=' . rawurlencode($app->getLanguage()->getTag()),
+            'url'      => $url,
             'required' => $regionRequired,
         ]);
     }

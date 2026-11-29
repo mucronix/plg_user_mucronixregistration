@@ -165,7 +165,7 @@ $updateSql   = file_get_contents($latest);
 $statements  = array_values(array_filter(array_map('trim', DatabaseDriver::splitSql($updateSql))));
 $kinds       = array_map(static fn($s) => strtok(preg_replace('/^(--[^\n]*\n)+/', '', $s), ' '), $statements);
 
-check('latest update file is ' . basename($latest), basename($latest), '1.0.1.sql');
+check('latest update file is ' . basename($latest), basename($latest), '1.0.2.sql');
 check('update file: CREATE IF NOT EXISTS, DELETE, then INSERTs only', array_values(array_unique($kinds)), ['CREATE', 'DELETE', 'INSERT']);
 check('update file does not touch the user profiles', str_contains($updateSql, 'user_profiles') && preg_match('/^(?!--).*user_profiles/m', $updateSql) === 1, false);
 

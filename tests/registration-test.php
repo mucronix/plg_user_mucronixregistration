@@ -24,13 +24,18 @@
  *             the rest at the default
  *   view      Country and Region in the Site Profile: View only, the rest at the default
  *   hide      Country and Region in the Site Profile: Hide, the rest at the default
+ *   multilang every setting at its default; the System - Language Filter plugin on,
+ *             a content language for each of --languages, the default one without
+ *             a prefix in the address. Countries and regions, the region script,
+ *             a refused and a done registration and the profile, in each language.
  *
  * Run "default" first: it creates the users the other variants log in with,
  * and keeps their logins in the temporary folder.
  *
- * Usage: php tests/registration-test.php --config=default|selected|view|hide
+ * Usage: php tests/registration-test.php --config=default|selected|view|hide|multilang
  *            [--url=https://joomla6/] [--site=D:/OSPanel1/home/joomla6]
  *            [--prefix=mrtest_] [--email=mrtest+{login}@example.com]
+ *            [--languages=ru-RU:ru,uk-UA:uk,en-GB:en]  (multilang: tag:URL code)
  *
  * Requests come from two local addresses, 127.0.0.7 for registration and 127.0.0.8
  * for the profile, so a registration IP address overwritten later is visible.
@@ -39,15 +44,24 @@
 
 require __DIR__ . '/site-db.php';
 
-$options = getopt('', ['config:', 'url:', 'site:', 'prefix:', 'email:']);
+$options = getopt('', ['config:', 'url:', 'site:', 'prefix:', 'email:', 'languages:']);
 $config  = $options['config'] ?? '';
 $base    = rtrim($options['url'] ?? 'https://joomla6/', '/') . '/';
 $site    = rtrim(str_replace('\\', '/', $options['site'] ?? dirname(__DIR__, 2) . '/joomla6'), '/');
 $prefix  = $options['prefix'] ?? 'mrtest_';
 $email   = $options['email'] ?? 'mrtest+{login}@example.com';
+$languages = [];
 
-if (!in_array($config, ['default', 'selected', 'view', 'hide'], true)) {
-    fwrite(STDERR, "Pass --config=default|selected|view|hide: what is set in the plugin settings now\n");
+foreach (explode(',', $options['languages'] ?? 'ru-RU:ru,uk-UA:uk,en-GB:en') as $pair) {
+    [$pairTag, $pairSef] = array_map('trim', explode(':', $pair, 2)) + [1 => ''];
+    $languages[$pairTag] = $pairSef;
+}
+
+// Added to the site addresses of the requests: '&lang=<code>' in the multilang case.
+$langQuery = '';
+
+if (!in_array($config, ['default', 'selected', 'view', 'hide', 'multilang'], true)) {
+    fwrite(STDERR, "Pass --config=default|selected|view|hide|multilang: what is set on the site now\n");
     exit(2);
 }
 
@@ -303,10 +317,10 @@ function newPassword(): string
  */
 function register(array $fields, array $drop = [], array $headers = []): array
 {
-    global $base, $email, $created;
+    global $base, $email, $created, $langQuery;
 
     $browser = new Browser($base, IP_REGISTER);
-    $page    = new Page($browser->request('index.php?option=com_users&view=registration'));
+    $page    = new Page($browser->request('index.php?option=com_users&view=registration' . $langQuery));
     $form    = $page->form("//form[@id='member-registration']");
 
     if (!$form) {
@@ -358,11 +372,12 @@ function findUser(string $login): ?array
  */
 function logIn(string $login, string $password): Browser
 {
-    global $base;
+    global $base, $langQuery;
 
     $browser = new Browser($base, IP_PROFILE);
-    $page    = new Page($browser->request('index.php?option=com_users&view=login'));
-    $form    = $page->form("//form[.//input[@name='task' and @value='user.login'] and .//input[@name='username']]");
+    $page    = new Page($browser->request('index.php?option=com_users&view=login' . $langQuery));
+    // The task is a hidden field or, with the language filter, part of the form address.
+    $form    = $page->form("//form[(.//input[@name='task' and @value='user.login'] or contains(@action, 'task=user.login')) and .//input[@name='username']]");
 
     if (!$form) {
         throw new RuntimeException('No login form');
@@ -374,9 +389,9 @@ function logIn(string $login, string $password): Browser
 
     $browser->request($page->action($form, $base), $values);
 
-    $profile = new Page($browser->request('index.php?option=com_users&view=profile'));
+    $profile = new Page($browser->request('index.php?option=com_users&view=profile' . $langQuery));
 
-    if ($profile->exists("//form[.//input[@name='task' and @value='user.login'] and .//input[@name='username'] and contains(@class, 'com-users-login')]")) {
+    if ($profile->exists("//form[(.//input[@name='task' and @value='user.login'] or contains(@action, 'task=user.login')) and .//input[@name='username'] and contains(@class, 'com-users-login')]")) {
         throw new RuntimeException("Login as $login failed");
     }
 
@@ -388,9 +403,9 @@ function logIn(string $login, string $password): Browser
  */
 function saveProfile(Browser $browser, array $fields, bool $force = false): array
 {
-    global $base;
+    global $base, $langQuery;
 
-    $page = new Page($browser->request('index.php?option=com_users&view=profile&layout=edit'));
+    $page = new Page($browser->request('index.php?option=com_users&view=profile&layout=edit' . $langQuery));
     $form = $page->form("//form[@id='member-profile']");
 
     if (!$form) {
@@ -421,6 +436,79 @@ function nameOf(string $code): string
     global $db, $column;
 
     return (string) $db->value("SELECT COALESCE(NULLIF($column, ''), name_en) FROM #__mucronixregistration_regions WHERE code = ?", [$code]);
+}
+
+/**
+ * Names of every country and region in a language, as the plugin shows them: code => name.
+ */
+function namesIn(string $tag): array
+{
+    global $db;
+
+    $column = ['uk-UA' => 'name_uk', 'ru-RU' => 'name_ru'][$tag] ?? 'name_en';
+    $names  = [];
+
+    foreach ($db->select("SELECT code, COALESCE(NULLIF($column, ''), name_en) AS name FROM #__mucronixregistration_regions") as $row) {
+        $names[$row['code']] = $row['name'];
+    }
+
+    return $names;
+}
+
+/**
+ * The language of a page, from <html lang>.
+ */
+function pageLanguage(Page $page): string
+{
+    $html = $page->xpath->query('//html')->item(0);
+    $lang = $html instanceof DOMElement ? $html->getAttribute('lang') : '';
+
+    return preg_match('/^([a-z]{2})-([a-z]{2})$/i', $lang, $m) ? strtolower($m[1]) . '-' . strtoupper($m[2]) : $lang;
+}
+
+/**
+ * Options that do not carry the name of their code in the language, at most five,
+ * plus a note when the number of options is not the expected one.
+ */
+function wrongNames(array $options, array $names, int $count): array
+{
+    $wrong = [];
+
+    if (count($options) !== $count) {
+        $wrong[] = count($options) . " options, not $count";
+    }
+
+    foreach ($options as $code => $name) {
+        if (($names[$code] ?? null) !== $name && count($wrong) < 6) {
+            $wrong[] = "$code \"$name\", not \"" . ($names[$code] ?? '?') . '"';
+        }
+    }
+
+    return $wrong;
+}
+
+/**
+ * The regions the script of a page loads: the address from the page options, as regions.js uses it.
+ */
+function regionsOverAjax(Browser $browser, Page $page, array $names, string $tag, string $where = ''): void
+{
+    $url = null;
+
+    foreach ($page->xpath->query("//script[contains(@class, 'joomla-script-options')]") as $node) {
+        $json = json_decode($node->textContent, true);
+        $url  = $json['plg_user_mucronixregistration']['url'] ?? $url;
+    }
+
+    if (!check($where . 'region script address on the page', is_string($url), true)) {
+        return;
+    }
+
+    foreach (['UA' => 27, 'RU' => 83] as $country => $count) {
+        $json = json_decode($browser->request($url . '&country=' . $country), true);
+        $list = $json['data'][0] ?? null;
+        $list = is_array($list) ? array_column($list, 'name', 'code') : [];
+        check($where . "regions of $country over AJAX: $count, named in $tag", wrongNames($list, $names, $count), []);
+    }
 }
 
 function runCase(string $title, callable $case): void
@@ -466,7 +554,7 @@ echo "site:    $base\nlanguage: $tag\nconfig:  $config\n";
 
 $ajax = function (string $country) use ($base, $tag): mixed {
     $json = json_decode((new Browser($base, IP_REGISTER))->request(
-        'index.php?option=com_ajax&group=user&plugin=mucronixregistration&format=json&language=' . $tag . '&country=' . rawurlencode($country)
+        'index.php?option=com_ajax&group=user&plugin=mucronixregistration&format=json&mcx_lang=' . $tag . '&country=' . rawurlencode($country)
     ), true);
 
     return $json['data'][0] ?? null;
@@ -735,6 +823,64 @@ if ($config === 'view' || $config === 'hide') {
         check('the rest of the profile is saved', findUser($state['ua']['login'])['name'] ?? null, $name);
         check('country and region sent by hand are ignored', $db->profile($id), $before);
     });
+}
+
+// ===========================================================================
+
+if ($config === 'multilang') {
+    foreach ($languages as $pageTag => $sef) {
+        runCase("Language filter: $pageTag (lang=$sef)", function () use ($pageTag, $sef) {
+            global $base, $site, $langQuery;
+
+            $langQuery = '&lang=' . rawurlencode($sef);
+            $names     = namesIn($pageTag);
+            $lt        = readIni("$site/plugins/user/mucronixregistration/language/$pageTag/plg_user_mucronixregistration.ini");
+
+            // Registration page.
+            $browser = new Browser($base, IP_REGISTER);
+            $page    = new Page($browser->request('index.php?option=com_users&view=registration' . $langQuery));
+            echo "  page: {$browser->url}\n";
+
+            check('page in ' . $pageTag, pageLanguage($page), $pageTag);
+            check('countries: 249, named in ' . $pageTag, wrongNames($page->options('jform_mucronixregistration_country'), $names, 249), []);
+            regionsOverAjax($browser, $page, $names, $pageTag);
+
+            // A refused registration: the message and the list built on the server.
+            [$after, $login] = register(['country' => 'UA', 'region' => '']);
+            check('Ukraine without a region: no user created', findUser($login), null);
+
+            if (!check('message in ' . $pageTag . ': "' . $lt['PLG_USER_MUCRONIXREGISTRATION_ERROR_REGION_REQUIRED'] . '"', str_contains($after->messages(), $lt['PLG_USER_MUCRONIXREGISTRATION_ERROR_REGION_REQUIRED']), true)) {
+                echo '       page says: ' . $after->messages() . "\n";
+            }
+
+            check('form again: 27 regions of Ukraine named in ' . $pageTag, wrongNames($after->options('jform_mucronixregistration_region'), $names, 27), []);
+
+            // A registration, then the profile of that user in this language.
+            [$after, $login, $password] = register(['country' => 'UA', 'region' => 'UA-53']);
+
+            if (!check('Ukraine with a region: user created', findUser($login) !== null, true)) {
+                echo '       page says: ' . $after->messages() . "\n";
+
+                return;
+            }
+
+            $user    = logIn($login, $password);
+            $profile = new Page($user->request('index.php?option=com_users&view=profile' . $langQuery));
+            check('profile page in ' . $pageTag, pageLanguage($profile), $pageTag);
+            check('profile page: names in ' . $pageTag, $profile->profileValues(), [
+                $lt['PLG_USER_MUCRONIXREGISTRATION_COUNTRY_LABEL'] => $names['UA'],
+                $lt['PLG_USER_MUCRONIXREGISTRATION_REGION_LABEL']  => $names['UA-53'],
+            ]);
+
+            $edit = new Page($user->request('index.php?option=com_users&view=profile&layout=edit' . $langQuery));
+            check('profile edit in ' . $pageTag, pageLanguage($edit), $pageTag);
+            check('profile edit: countries named in ' . $pageTag, wrongNames($edit->options('jform_mucronixregistration_country'), $names, 249), []);
+            check('profile edit: regions of Ukraine named in ' . $pageTag, wrongNames($edit->options('jform_mucronixregistration_region'), $names, 27), []);
+            regionsOverAjax($user, $edit, $names, $pageTag, 'profile edit: ');
+
+            $langQuery = '';
+        });
+    }
 }
 
 // ---------------------------------------------------------------------------

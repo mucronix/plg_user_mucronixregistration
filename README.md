@@ -5,13 +5,13 @@ A free user plugin for Joomla 6 that makes registration simpler and adds country
 - Hides the Name field on the registration form and stores the username as the name.
 - Adds a country list and a region list that depends on it. Regions are loaded when a country is chosen.
 - Stores the country, the region and the registration IP address in the user profile.
-- Shows country and region names in the language of the site: English, Ukrainian or Russian.
+- Shows country and region names in the language of the page: English, Ukrainian or Russian. On a multilingual site with the language filter, the region list follows the language of the page too.
 
 Plugin element: `plg_user_mucronixregistration` (group `user`, element `mucronixregistration`).
 
 ## Download
 
-- Latest release: https://github.com/mucronix/plg_user_mucronixregistration/releases/latest (1.0.1: https://github.com/mucronix/plg_user_mucronixregistration/releases/tag/v1.0.1)
+- Latest release: https://github.com/mucronix/plg_user_mucronixregistration/releases/latest (1.0.2: https://github.com/mucronix/plg_user_mucronixregistration/releases/tag/v1.0.2)
 - Product page: https://mucronix.com/products/joomla/mucronix-registration
 
 Sites with the plugin installed are offered new versions in **System → Update → Extensions**.
@@ -103,6 +103,7 @@ The data is changed from iso-codes in these ways. All changes are made by the bu
 - **Notes in square brackets are dropped:** "Wales [Cymru GB-CYM]" becomes "Wales".
 - **The type is added where two regions of one country have the same name:** "Chiayi (city)" and "Chiayi (county)". This applies to 9 pairs.
 - **12 wrong translations are corrected,** where a region had the name of its neighbour. For example, the Ukrainian name of RU-KYA is "Красноярський край", and the Ukrainian names of the North and South Aegean (GR-K, GR-L), which were swapped.
+- **3 Ukrainian country names get a capital letter:** Науру, Токелау, Тувалу (NR, TK, TV).
 - **Russian names from Wikidata** are used only where iso-codes has none. The order is: a correction, the iso-codes translation, the Wikidata label. The 9 same-name pairs keep their own names.
   - Of the items that carry a code, the current one is taken: not deprecated, without an end date, not dissolved. Where there is no current item, the label of the ended item is used, because iso-codes still lists some subdivisions that no longer exist; this applies to 47 regions, among them the Vietnamese provinces merged in 2025.
   - 15 labels start with a generic word in lower case, for example "уезд Чжанхуа"; the first letter is made upper case ("Уезд Чжанхуа"), the word stays.
@@ -119,7 +120,7 @@ To refresh the Russian names, run `tools/fetch-wikidata-ru.php`, which writes `t
 
 The script stops when a correction is no longer needed or a code has disappeared.
 
-Joomla does not run the install SQL when a plugin is updated. When the data changes, the build script also writes `sql/updates/mysql/<version>.sql` for that release: it empties the countries and regions table and fills it again. The table holds the data only; user profiles are not touched. Version 1.0.1 is such a release.
+Joomla does not run the install SQL when a plugin is updated. When the data changes, the build script also writes `sql/updates/mysql/<version>.sql` for that release: it empties the countries and regions table and fills it again. The table holds the data only; user profiles are not touched. Versions 1.0.1 and 1.0.2 are such releases.
 
 ## Known limitations
 

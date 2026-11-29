@@ -46,7 +46,7 @@ const ISO_CODES_VERSION = '4.20.1';
 /**
  * Release whose update file reloads the data.
  */
-const DATA_UPDATE = '1.0.1';
+const DATA_UPDATE = '1.0.2';
 
 const WIKIDATA_FILE = 'wikidata-p300-ru.json';
 
@@ -156,8 +156,9 @@ const PAIR_BASE_NAMES = [
 ];
 
 /**
- * Wrong translations in iso-codes: a region got the name of its neighbour.
- * Key: region code, value: language => [translation in iso-codes, correct name].
+ * Wrong translations in iso-codes: a region got the name of its neighbour,
+ * a country name starts with a small letter.
+ * Key: country or region code, value: language => [translation in iso-codes, correct name].
  * The build stops when the translation in iso-codes is no longer the wrong one,
  * so a fixed or changed entry is noticed and this list is cleaned up.
  */
@@ -175,6 +176,10 @@ const CORRECTIONS = [
     // North and South swapped: Vóreio Aigaío is the North Aegean, Nótio Aigaío the South.
     'GR-K'   => ['uk' => ['Південні Егейські острови', 'Північні Егейські острови']],
     'GR-L'   => ['uk' => ['Північні Егейські острови', 'Південні Егейські острови']],
+    // Country names with a small first letter.
+    'NR'     => ['uk' => ['науру', 'Науру']],
+    'TK'     => ['uk' => ['токелау', 'Токелау']],
+    'TV'     => ['uk' => ['тувалу', 'Тувалу']],
 ];
 
 const TABLE       = '#__mucronixregistration_regions';
