@@ -29,6 +29,7 @@
 		<downloads>
 			<downloadurl type="full" format="zip">https://github.com/mucronix/plg_user_mucronixregistration/releases/download/v1.0.2/plg_user_mucronixregistration-1.0.2.zip</downloadurl>
 		</downloads>
+		<sha256>5ed316f60b89a94542cd14a873cf815ba62672688c7875e7fcb8f8fd31f9a5c1</sha256>
 		<tags>
 			<tag>stable</tag>
 		</tags>
